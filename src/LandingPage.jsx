@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Vote, BadgeCheck, ShieldCheck, ChartColumn, ArrowRight, Menu, X, UsersRound, ClipboardCheck } from "lucide-react";
+import { Vote, BadgeCheck, ShieldCheck, ChartColumn, ArrowRight, Menu, X, UsersRound, ClipboardCheck, ChevronDown } from "lucide-react";
 
 const CONTACT = { address: "Civic Center Plaza, Suite 400", email: "support@civicvote.org", phone: "+1 (555) 234-8910" };
 
 const NAV = [
   ["home", "Home"],
   ["about", "About"],
+  ["team", "Our Team"],
   ["guidelines", "Voters Guidelines"],
   ["faqs", "FAQs"],
   ["contact", "Contact Us"],
@@ -91,7 +92,7 @@ export default function LandingPage({ onLogin = () => {}, onRegister = () => {} 
         @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }`}</style>
 
       <header className="bg-[#0B4F3C] text-white">
-        <div className={`${wrap} flex flex-wrap items-center justify-between gap-4 py-4`}>
+        <div className={`${wrap} flex flex-wrap items-center justify-between gap-4 py-4 md:grid md:grid-cols-[1fr_auto_1fr]`}>
           <Brand />
           <button
             className={`rounded-md p-2 md:hidden ${focus}`}
@@ -104,18 +105,18 @@ export default function LandingPage({ onLogin = () => {}, onRegister = () => {} 
           </button>
           <div
             id="primary-menu"
-            className={`${open ? "flex" : "hidden"} order-last w-full flex-col gap-5 border-t border-[#83C0A7]/40 pt-4 md:order-none md:flex md:w-auto md:flex-1 md:flex-row md:items-center md:justify-between md:gap-6 md:border-0 md:pt-0`}
+            className={`${open ? "flex" : "hidden"} order-last w-full flex-col gap-5 border-t border-[#83C0A7]/40 pt-4 md:contents`}
           >
-            <nav aria-label="Primary navigation" className="flex flex-col gap-3 md:flex-row md:gap-6">
+            <nav aria-label="Primary navigation" className="flex flex-col gap-3 md:col-start-2 md:flex-row md:justify-self-center md:gap-3 lg:gap-6">
               {NAV.map(([id, label]) => (
                 <a key={id} href={`#${id}`} onClick={() => setOpen(false)} className="text-sm font-bold text-[#CCE5D9] hover:text-white">
                   {label}
                 </a>
               ))}
             </nav>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <button onClick={onLogin} className={`rounded-full border border-[#83C0A7] px-6 py-2 text-sm font-bold ${focus}`}>Log In</button>
-              <button onClick={onRegister} className={`rounded-full bg-white px-6 py-2 text-sm font-bold text-[#003728] ${focus}`}>Register</button>
+            <div className="flex flex-col gap-2 sm:flex-row md:col-start-3 md:justify-self-end">
+              <button onClick={() => { setOpen(false); onLogin(); }} className={`rounded-full border border-[#83C0A7] px-6 py-2 text-sm font-bold ${focus}`}>Log In</button>
+              <button onClick={() => { setOpen(false); onRegister(); }} className={`rounded-full bg-white px-6 py-2 text-sm font-bold text-[#003728] ${focus}`}>Register</button>
             </div>
           </div>
         </div>
@@ -146,7 +147,7 @@ export default function LandingPage({ onLogin = () => {}, onRegister = () => {} 
               ["Vote", "Review candidates and cast your secret ballot."],
               ["View results", "See the outcome once the election closes."],
             ].map(([title, text], i) => (
-              <li key={title}>
+              <li key={title} className="h-full rounded-2xl border border-[#96D3BA]/40 bg-white/10 p-6 shadow-sm">
                 <span className="text-xs font-bold text-[#96D3BA]">Step {i + 1}</span>
                 <h2 className={`${heading} mt-1 text-xl`}>{title}</h2>
                 <p className="mt-1 text-[#CCE5D9]">{text}</p>
@@ -158,8 +159,10 @@ export default function LandingPage({ onLogin = () => {}, onRegister = () => {} 
         <Section title="Our Features" intro="Built for clarity, from the presidential election to admin-created elections.">
           <div className="grid gap-8 md:grid-cols-3">
             {FEATURES.map(([Icon, title, text]) => (
-              <article key={title} className="rounded-2xl border border-[#BFC9C3] p-6">
-                <Icon className="text-[#0B4F3C]" size={28} />
+              <article key={title} className="rounded-2xl border border-[#D4E1D9] bg-[#F2F4F1] p-6 shadow-sm transition hover:-translate-y-1 hover:border-[#83C0A7] hover:shadow-md">
+                <span className="grid h-12 w-12 place-items-center rounded-xl bg-[#CCE5D9] text-[#003728]">
+                  <Icon size={26} aria-hidden="true" />
+                </span>
                 <h3 className={`${heading} mt-3 text-xl`}>{title}</h3>
                 <p className="mt-2 text-[#404944]">{text}</p>
               </article>
@@ -168,26 +171,26 @@ export default function LandingPage({ onLogin = () => {}, onRegister = () => {} 
         </Section>
 
         <Section id="about" tint title="About Us" intro="e-Vote is an online voting system that makes elections clear, verifiable and fair for voters, campuses and member organizations.">
-          <div className="grid gap-8 lg:grid-cols-2">
-            <div>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <article className="rounded-2xl border border-[#83C0A7] bg-[#CCE5D9] p-6 shadow-sm">
               <h3 className={`${heading} text-xl text-[#003728]`}>Our Mission</h3>
-              <p className="mt-2 text-[#404944]">To provide a secure and convenient way to cast ballots in public and institutional elections, while protecting privacy and counting accurately.</p>
-            </div>
-            <div>
+              <p className="mt-2 text-[#1F352C]">To provide a secure and convenient way to cast ballots in public and institutional elections, while protecting privacy and counting accurately.</p>
+            </article>
+            <article className="rounded-2xl border border-[#83C0A7] bg-[#CCE5D9] p-6 shadow-sm">
               <h3 className={`${heading} text-xl text-[#003728]`}>Our Strengths</h3>
-              <ul className="mt-2 space-y-2 text-[#404944]">
+              <ul className="mt-2 space-y-2 text-[#1F352C]">
                 {STRENGTHS.map(([title, text]) => (
                   <li key={title}><strong className="text-[#191C1B]">{title}:</strong> {text}</li>
                 ))}
               </ul>
-            </div>
+            </article>
           </div>
         </Section>
 
         <Section id="team" title="Our Management Team" intro="The people and responsibilities that help make every election clear, dependable, and voter-focused.">
           <div className="grid gap-6 md:grid-cols-3">
             {TEAM.map(([Icon, role, text]) => (
-              <article key={role} className="rounded-2xl border border-[#BFC9C3] bg-white p-6 text-center">
+              <article key={role} className="rounded-2xl border border-[#D4E1D9] bg-[#EAF3EE] p-6 text-center shadow-sm">
                 <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[#CCE5D9] text-[#003728]">
                   <Icon size={28} aria-hidden="true" />
                 </span>
@@ -201,7 +204,7 @@ export default function LandingPage({ onLogin = () => {}, onRegister = () => {} 
         <Section id="guidelines" title="Voters Guidelines" intro="Follow these steps to vote correctly.">
           <ol className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {GUIDELINES.map(([title, text], i) => (
-              <li key={title} className="rounded-2xl bg-[#F2F4F1] p-6">
+              <li key={title} className="rounded-2xl border border-[#D4E1D9] bg-[#F2F4F1] p-6 transition-colors hover:border-[#83C0A7] hover:bg-[#EAF3EE]">
                 <span className="grid h-8 w-8 place-items-center rounded-full bg-[#0B4F3C] text-sm font-bold text-white">{i + 1}</span>
                 <h3 className={`${heading} mt-3`}>{title}</h3>
                 <p className="mt-1 text-[#404944]">{text}</p>
@@ -213,9 +216,12 @@ export default function LandingPage({ onLogin = () => {}, onRegister = () => {} 
         <Section id="faqs" tint narrow title="Frequently Asked Questions">
           <div className="space-y-3">
             {FAQS.map(([q, a]) => (
-              <details key={q} className="rounded-lg border border-[#BFC9C3] bg-white p-4">
-                <summary className={`${heading} cursor-pointer`}>{q}</summary>
-                <p className="mt-2 text-[#404944]">{a}</p>
+              <details key={q} className="group rounded-xl border border-[#BFC9C3] border-l-4 border-l-transparent bg-white p-5 shadow-sm transition-colors hover:border-[#83C0A7] open:border-l-[#0B4F3C]">
+                <summary className={`${heading} flex list-none cursor-pointer items-center justify-between gap-4 text-[#003728] [&::-webkit-details-marker]:hidden`}>
+                  <span>{q}</span>
+                  <ChevronDown className="shrink-0 text-[#0B4F3C] transition-transform group-open:rotate-180" size={20} aria-hidden="true" />
+                </summary>
+                <p className="mt-4 border-t border-[#E1E3E0] pt-4 leading-relaxed text-[#404944]">{a}</p>
               </details>
             ))}
           </div>
@@ -223,7 +229,7 @@ export default function LandingPage({ onLogin = () => {}, onRegister = () => {} 
 
         <Section id="contact" narrow title="Contact Us" intro="Have a question? We're here to help.">
           <form
-            className="grid gap-4 sm:grid-cols-2"
+            className="grid gap-4 rounded-2xl border border-[#D4E1D9] bg-[#EAF3EE] p-6 shadow-sm sm:grid-cols-2 sm:p-8"
             onSubmit={(e) => { e.preventDefault(); setNotice(true); }}
           >
             {FIELDS.map(([id, label, type, required]) => (
