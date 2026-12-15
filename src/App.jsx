@@ -3,6 +3,7 @@ import LandingPage from './LandingPage'
 import AuthPage from './AuthPage'
 import StatusPage from './StatusPage'
 import AdminPage from './AdminPage'
+import AdminElectionsPage from './AdminElectionPage'
 
 function Home() {
   const navigate = useNavigate()
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/status" element={<StatusPage />} />
         <Route path="/admin" element={<AdminPage />} />
+        <Route path="/admin/elections" element={<AdminElectionsPage />} />
       </Routes>
     </BrowserRouter>
   )
