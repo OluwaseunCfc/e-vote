@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Vote, BadgeCheck, ShieldCheck, ChartColumn, ArrowRight, Menu, X, UsersRound, ClipboardCheck, ChevronDown } from "lucide-react";
+import UserMenu from "./UserMenu";
 
 const CONTACT = { address: "Civic Center Plaza, Suite 400", email: "support@civicvote.org", phone: "+1 (555) 234-8910" };
 
@@ -114,9 +115,15 @@ export default function LandingPage({ onLogin = () => {}, onRegister = () => {} 
                 </a>
               ))}
             </nav>
-            <div className="flex flex-col gap-2 sm:flex-row md:col-start-3 md:justify-self-end">
-              <button onClick={() => { setOpen(false); onLogin(); }} className={`rounded-full border border-[#83C0A7] px-6 py-2 text-sm font-bold ${focus}`}>Log In</button>
-              <button onClick={() => { setOpen(false); onRegister(); }} className={`rounded-full bg-white px-6 py-2 text-sm font-bold text-[#003728] ${focus}`}>Register</button>
+            <div className="md:col-start-3 md:justify-self-end">
+              <UserMenu
+                fallback={
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <button onClick={() => { setOpen(false); onLogin(); }} className={`rounded-full border border-[#83C0A7] px-6 py-2 text-sm font-bold ${focus}`}>Log In</button>
+                    <button onClick={() => { setOpen(false); onRegister(); }} className={`rounded-full bg-white px-6 py-2 text-sm font-bold text-[#003728] ${focus}`}>Register</button>
+                  </div>
+                }
+              />
             </div>
           </div>
         </div>
