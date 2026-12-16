@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Vote, LogOut, Plus, Pencil, Trash2, Users, Eye, EyeOff } from "lucide-react";
+import { Plus, Pencil, Trash2, Users, Eye, EyeOff, ChartColumn } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
 const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3f9c7c] focus-visible:ring-offset-2";
@@ -27,11 +27,10 @@ const toInput = (iso) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
-function stateOf(e) {
-  const now = Date.now();
+function stateOf(e, now) {
   if (!e.is_published) return ["Draft", "bg-[#E1E3E0] text-[#404944]"];
-  if (now < new Date(e.starts_at)) return ["Scheduled", "bg-[#CCE5D9] text-[#1F352C]"];
-  if (now < new Date(e.ends_at)) return ["Open for voting", "bg-[#96D3BA] text-[#003728]"];
+  if (now < new Date(e.starts_at).getTime()) return ["Scheduled", "bg-[#CCE5D9] text-[#1F352C]"];
+  if (now < new Date(e.ends_at).getTime()) return ["Open for voting", "bg-[#96D3BA] text-[#003728]"];
   return ["Closed", "bg-[#FFDAD6] text-[#93000A]"];
 }
 
@@ -46,8 +45,11 @@ export default function AdminElectionsPage() {
   const [openId, setOpenId] = useState(null);
   const [cand, setCand] = useState(EMPTY_CANDIDATE);
   const [fileKey, setFileKey] = useState(0);
+  const [editingCand, setEditingCand] = useState(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -64,11 +66,22 @@ export default function AdminElectionsPage() {
   }, [navigate]);
 
   useEffect(() => {
-    load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) load();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-  const canEdit = (e) => !e.is_published || Date.now() < new Date(e.starts_at);
+  const canEdit = (e) => !e.is_published || now < new Date(e.starts_at).getTime();
 
   function startNew() {
     setForm(EMPTY_FORM);
@@ -125,11 +138,26 @@ export default function AdminElectionsPage() {
   }
 
   async function deleteElection(e) {
-    if (!window.confirm(`Delete "${e.title}" and all its candidates?`)) return;
+    const [label] = stateOf(e, now);
+    if (label === "Open for voting") return setError("An election cannot be deleted while voting is open.");
+
+    if (label === "Draft") {
+      if (!window.confirm(`Delete "${e.title}" and all its candidates?`)) return;
+    } else {
+      const warning = label === "Closed"
+        ? "This permanently erases the election, its candidates, every recorded ballot and the results. It cannot be undone."
+        : "This permanently erases the election and its candidates. It cannot be undone.";
+      const typed = window.prompt(`${warning}\n\nType the election title to confirm:\n${e.title}`);
+      if (typed === null) return;
+      if (typed.trim() !== e.title.trim()) return setError("The title you typed did not match, so nothing was deleted.");
+    }
+
+    setError("");
     const paths = e.candidates.map((c) => c.photo_path).filter(Boolean);
-    if (paths.length) await supabase.storage.from("candidate-photos").remove(paths);
     const { error } = await supabase.from("elections").delete().eq("id", e.id);
     if (error) return setError(error.message);
+    if (paths.length) await supabase.storage.from("candidate-photos").remove(paths);
+    if (openId === e.id) setOpenId(null);
     await load();
   }
 
@@ -144,31 +172,67 @@ export default function AdminElectionsPage() {
     setCand({ ...cand, file: file || null });
   }
 
-  async function addCandidate(ev, election) {
+  function resetCandidateForm() {
+    setEditingCand(null);
+    setRemovePhoto(false);
+    setCand(EMPTY_CANDIDATE);
+    setFileKey((k) => k + 1);
+  }
+
+  function startEditCandidate(c) {
+    setEditingCand(c);
+    setRemovePhoto(false);
+    setCand({ name: c.name, party: c.party || "", manifesto: c.manifesto || "", file: null });
+    setFileKey((k) => k + 1);
+    setError("");
+  }
+
+  async function saveCandidate(ev, election) {
     ev.preventDefault();
     setBusy(true);
     setError("");
-    let photo_path = null;
+
+    let newPath = null;
     if (cand.file) {
       const ext = cand.file.type === "image/png" ? "png" : cand.file.type === "image/webp" ? "webp" : "jpg";
-      photo_path = `${election.id}/${crypto.randomUUID()}.${ext}`;
-      const up = await supabase.storage.from("candidate-photos").upload(photo_path, cand.file, { contentType: cand.file.type });
+      newPath = `${election.id}/${crypto.randomUUID()}.${ext}`;
+      const up = await supabase.storage.from("candidate-photos").upload(newPath, cand.file, { contentType: cand.file.type });
       if (up.error) {
         setBusy(false);
         return setError("The photo did not upload. Use a JPG, PNG or WebP under 2 MB.");
       }
     }
-    const { error } = await supabase.from("candidates").insert({
-      election_id: election.id,
+
+    const values = {
       name: cand.name.trim(),
       party: cand.party.trim() || null,
       manifesto: cand.manifesto.trim() || null,
-      photo_path,
-    });
+    };
+
+    let result;
+    let oldPhoto = null;
+    if (editingCand) {
+      if (newPath) {
+        values.photo_path = newPath;
+        oldPhoto = editingCand.photo_path;
+      } else if (removePhoto) {
+        values.photo_path = null;
+        oldPhoto = editingCand.photo_path;
+      }
+      result = await supabase.from("candidates").update(values).eq("id", editingCand.id);
+    } else {
+      result = await supabase.from("candidates").insert({ ...values, election_id: election.id, photo_path: newPath });
+    }
+
+    if (result.error) {
+      // Do not leave an orphaned photo behind if the save failed
+      if (newPath) await supabase.storage.from("candidate-photos").remove([newPath]);
+      setBusy(false);
+      return setError(result.error.message);
+    }
+    if (oldPhoto) await supabase.storage.from("candidate-photos").remove([oldPhoto]);
     setBusy(false);
-    if (error) return setError(error.message);
-    setCand(EMPTY_CANDIDATE);
-    setFileKey(fileKey + 1);
+    resetCandidateForm();
     await load();
   }
 
@@ -177,33 +241,12 @@ export default function AdminElectionsPage() {
     if (c.photo_path) await supabase.storage.from("candidate-photos").remove([c.photo_path]);
     const { error } = await supabase.from("candidates").delete().eq("id", c.id);
     if (error) return setError(error.message);
+    if (editingCand?.id === c.id) resetCandidateForm();
     await load();
   }
 
-  async function signOut() {
-    await supabase.auth.signOut();
-    navigate("/");
-  }
-
   return (
-    <div className="min-h-screen bg-[#F2F4F1] font-['Lato'] text-[#191C1B]">
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Mulish:wght@700;800&display=swap');`}</style>
-
-      <header className="bg-[#0B4F3C] text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4">
-          <Link to="/" className={`inline-flex items-center gap-2 rounded-md ${focus}`}>
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-[#96D3BA] text-[#003728]"><Vote size={20} /></span>
-            <span className={`${heading} text-xl`}>e-Vote Admin</span>
-          </Link>
-          <nav className="flex items-center gap-5 text-sm font-bold">
-            <Link to="/admin" className="text-[#CCE5D9] hover:text-white">Voter verification</Link>
-            <span className="border-b-2 border-[#96D3BA] pb-1">Elections</span>
-            <button onClick={signOut} className={`inline-flex items-center gap-1 rounded-md text-[#CCE5D9] hover:text-white ${focus}`}>
-              <LogOut size={16} /> Sign out
-            </button>
-          </nav>
-        </div>
-      </header>
+    <div>
 
       <main className="mx-auto max-w-6xl px-6 py-8">
         {authorised === null && <p className="text-[#404944]">Loading...</p>}
@@ -260,7 +303,7 @@ export default function AdminElectionsPage() {
 
             <ul className="space-y-4">
               {elections.map((e) => {
-                const [label, tone] = stateOf(e);
+                const [label, tone] = stateOf(e, now);
                 const editable = canEdit(e);
                 const open = openId === e.id;
                 return (
@@ -277,16 +320,19 @@ export default function AdminElectionsPage() {
                         {e.description && <p className="mt-1 text-sm text-[#404944]">{e.description}</p>}
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <button onClick={() => setOpenId(open ? null : e.id)} className={outline}>
+                        <button onClick={() => { setOpenId(open ? null : e.id); resetCandidateForm(); }} className={outline}>
                           <Users size={16} /> Candidates ({e.candidates.length})
                         </button>
+                        {label === "Closed" && (
+                          <Link to={`/results/${e.id}`} className={outline}><ChartColumn size={16} /> Results</Link>
+                        )}
                         {editable && <button onClick={() => startEdit(e)} className={outline}><Pencil size={16} /> Edit</button>}
-                        {(!e.is_published || Date.now() < new Date(e.starts_at)) && (
+                        {(!e.is_published || now < new Date(e.starts_at).getTime()) && (
                           <button onClick={() => togglePublish(e)} className={solid}>
                             {e.is_published ? <><EyeOff size={16} /> Unpublish</> : <><Eye size={16} /> Publish</>}
                           </button>
                         )}
-                        {!e.is_published && <button onClick={() => deleteElection(e)} className={danger}><Trash2 size={16} /> Delete</button>}
+                        {label !== "Open for voting" && <button onClick={() => deleteElection(e)} className={danger}><Trash2 size={16} /> Delete</button>}
                       </div>
                     </div>
 
@@ -307,17 +353,22 @@ export default function AdminElectionsPage() {
                                 {c.manifesto && <p className="line-clamp-2 text-xs text-[#404944]">{c.manifesto}</p>}
                               </div>
                               {!e.is_published && (
-                                <button onClick={() => removeCandidate(c)} aria-label={`Remove ${c.name}`} className={`self-start rounded-md p-1 text-[#BA1A1A] ${focus}`}>
-                                  <Trash2 size={16} />
-                                </button>
+                                <div className="flex gap-1 self-start">
+                                  <button onClick={() => startEditCandidate(c)} aria-label={`Edit ${c.name}`} className={`rounded-md p-1 text-[#003728] ${focus}`}>
+                                    <Pencil size={16} />
+                                  </button>
+                                  <button onClick={() => removeCandidate(c)} aria-label={`Remove ${c.name}`} className={`rounded-md p-1 text-[#BA1A1A] ${focus}`}>
+                                    <Trash2 size={16} />
+                                  </button>
+                                </div>
                               )}
                             </li>
                           ))}
                         </ul>
 
                         {!e.is_published ? (
-                          <form onSubmit={(ev) => addCandidate(ev, e)} className="grid gap-3 rounded-xl border border-[#D4E1D9] p-4 sm:grid-cols-2">
-                            <h3 className={`${heading} sm:col-span-2`}>Add a candidate</h3>
+                          <form onSubmit={(ev) => saveCandidate(ev, e)} className="grid gap-3 rounded-xl border border-[#D4E1D9] p-4 sm:grid-cols-2">
+                            <h3 className={`${heading} sm:col-span-2`}>{editingCand ? `Edit ${editingCand.name}` : "Add a candidate"}</h3>
                             <label className="text-sm font-bold">Name
                               <input required value={cand.name} onChange={(ev) => setCand({ ...cand, name: ev.target.value })} className={input} />
                             </label>
@@ -327,11 +378,23 @@ export default function AdminElectionsPage() {
                             <label className="text-sm font-bold sm:col-span-2">Manifesto (optional)
                               <textarea rows="3" maxLength={1500} value={cand.manifesto} onChange={(ev) => setCand({ ...cand, manifesto: ev.target.value })} className={input} />
                             </label>
-                            <label className="text-sm font-bold sm:col-span-2">Photo (optional, JPG, PNG or WebP, max 2 MB)
+                            <label className="text-sm font-bold sm:col-span-2">
+                              {editingCand?.photo_path ? "Replace photo (optional, JPG, PNG or WebP, max 2 MB)" : "Photo (optional, JPG, PNG or WebP, max 2 MB)"}
                               <input key={fileKey} type="file" accept="image/jpeg,image/png,image/webp" onChange={pickFile} className={input} />
                             </label>
-                            <div className="sm:col-span-2">
-                              <button type="submit" disabled={busy} className={solid}>{busy ? "Adding..." : "Add candidate"}</button>
+                            {editingCand?.photo_path && !cand.file && (
+                              <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                                <input type="checkbox" checked={removePhoto} onChange={(ev) => setRemovePhoto(ev.target.checked)} className="h-4 w-4 accent-[#003728]" />
+                                Remove the current photo
+                              </label>
+                            )}
+                            <div className="flex gap-2 sm:col-span-2">
+                              <button type="submit" disabled={busy} className={solid}>
+                                {busy ? "Saving..." : editingCand ? "Save changes" : "Add candidate"}
+                              </button>
+                              {editingCand && (
+                                <button type="button" onClick={() => { resetCandidateForm(); setError(""); }} className={`${btn} border border-[#BFC9C3]`}>Cancel</button>
+                              )}
                             </div>
                           </form>
                         ) : (

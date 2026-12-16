@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Vote, Camera, RotateCcw, CircleCheck, ArrowLeft, Eye, EyeOff } from "lucide-react";
-import { getRememberSession, setRememberSession, supabase } from "./lib/supabase";
+import { Vote, Camera, RotateCcw, CircleCheck, ArrowLeft } from "lucide-react";
+import { supabase } from "./lib/supabase";
+import PasswordField from "./PasswordField";
 
 const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3f9c7c] focus-visible:ring-offset-2";
 const primary = `inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#003728] px-8 py-3 text-sm font-bold text-white hover:bg-[#0B4F3C] disabled:opacity-60 ${focus}`;
@@ -17,46 +18,6 @@ function ErrorText({ children }) {
   return children ? <p role="alert" className="rounded-lg bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]">{children}</p> : null;
 }
 
-function validatePassword(password) {
-  if (password.length < 8) return "Your password must be at least 8 characters.";
-  if (!/[A-Z]/.test(password)) return "Your password must include at least one uppercase letter.";
-  if (!/[^\p{L}\p{N}\s]/u.test(password)) return "Your password must include at least one special character.";
-  return "";
-}
-
-function PasswordHint() {
-  return <p className="mt-1 text-xs font-normal text-[#5D655F]">Use at least 8 characters, including an uppercase letter and a special character.</p>;
-}
-
-function PasswordField({ label, autoComplete, value, onChange, required = true, minLength }) {
-  const [visible, setVisible] = useState(false);
-
-  return (
-    <Field label={label}>
-      <span className="relative block">
-        <input
-          type={visible ? "text" : "password"}
-          required={required}
-          minLength={minLength}
-          autoComplete={autoComplete}
-          value={value}
-          onChange={onChange}
-          className={`${input} pr-12`}
-        />
-        <button
-          type="button"
-          onClick={() => setVisible(!visible)}
-          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-          aria-pressed={visible}
-          className={`absolute inset-y-0 right-3 my-auto grid h-9 w-9 place-items-center rounded-full text-[#404944] hover:bg-[#F2F4F1] ${focus}`}
-        >
-          {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-        </button>
-      </span>
-    </Field>
-  );
-}
-
 // Opens the front camera. The voter can only take a new photo, never pick one from the gallery.
 function SelfieCapture({ photo, onChange }) {
   const videoRef = useRef(null);
@@ -68,7 +29,6 @@ function SelfieCapture({ photo, onChange }) {
   useEffect(() => {
     if (photo) return;
     let cancelled = false;
-    setError("");
     (async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -115,7 +75,7 @@ function SelfieCapture({ photo, onChange }) {
     return (
       <div className="space-y-3">
         <ErrorText>{error}</ErrorText>
-        <button type="button" onClick={() => setAttempt(attempt + 1)} className={secondary}>Try again</button>
+        <button type="button" onClick={() => { setError(""); setAttempt(attempt + 1); }} className={secondary}>Try again</button>
       </div>
     );
   }
@@ -141,8 +101,8 @@ function SelfieCapture({ photo, onChange }) {
 export default function AuthPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const requestedMode = params.get("mode");
-  const mode = ["register", "reset"].includes(requestedMode) ? requestedMode : "login";
+  const rawMode = params.get("mode");
+  const mode = rawMode === "register" || rawMode === "forgot" ? rawMode : "login";
 
   const [step, setStep] = useState("details"); // details | selfie | confirm
   const [form, setForm] = useState({ fullName: "", email: "", phone: "", password: "", confirm: "" });
@@ -151,7 +111,6 @@ export default function AuthPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
-  const [rememberMe, setRememberMe] = useState(getRememberSession);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
@@ -162,51 +121,31 @@ export default function AuthPage() {
     setResetSent(false);
   }
 
+  async function handleForgot(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const { error } = await supabase.auth.resetPasswordForEmail(form.email.trim(), {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    setBusy(false);
+    if (error) setError(error.message);
+    else setResetSent(true);
+  }
+
   async function handleLogin(e) {
     e.preventDefault();
     setBusy(true);
     setError("");
-    setRememberSession(rememberMe);
     const { error } = await supabase.auth.signInWithPassword({ email: form.email.trim(), password: form.password });
     setBusy(false);
     if (error) setError(error.message);
     else navigate("/status");
   }
 
-  async function handleForgotPassword() {
-    if (!form.email.trim()) return setError("Enter your email address first.");
-    setBusy(true);
-    setError("");
-    const { error } = await supabase.auth.resetPasswordForEmail(form.email.trim(), {
-      redirectTo: `${window.location.origin}/auth?mode=reset`,
-    });
-    setBusy(false);
-    if (error) setError(error.message);
-    else {
-      setParams({ mode: "reset" });
-      setResetSent(true);
-    }
-  }
-
-  async function handlePasswordReset(e) {
-    e.preventDefault();
-    const validationError = validatePassword(form.password);
-    if (validationError) return setError(validationError);
-    setBusy(true);
-    setError("");
-    const { error } = await supabase.auth.updateUser({ password: form.password });
-    setBusy(false);
-    if (error) setError(error.message);
-    else {
-      setForm({ ...form, password: "", confirm: "" });
-      switchMode("login");
-    }
-  }
-
   function handleDetails(e) {
     e.preventDefault();
-    const validationError = validatePassword(form.password);
-    if (validationError) return setError(validationError);
+    if (form.password.length < 8) return setError("Your password must be at least 8 characters.");
     if (form.password !== form.confirm) return setError("The two passwords do not match.");
     setError("");
     setStep("selfie");
@@ -267,7 +206,7 @@ export default function AuthPage() {
 
       <main className="mx-auto max-w-md px-6 py-10">
         <div className="rounded-2xl border border-[#D4E1D9] bg-white p-6 shadow-sm sm:p-8">
-          {mode !== "reset" && <div role="tablist" className="mb-6 grid grid-cols-2 rounded-full bg-[#F2F4F1] p-1">
+          <div role="tablist" className={`mb-6 grid grid-cols-2 rounded-full bg-[#F2F4F1] p-1 ${mode === "forgot" ? "hidden" : ""}`}>
             {[["login", "Log In"], ["register", "Register"]].map(([id, label]) => (
               <button
                 key={id}
@@ -279,7 +218,7 @@ export default function AuthPage() {
                 {label}
               </button>
             ))}
-          </div>}
+          </div>
 
           {mode === "login" && (
             <form onSubmit={handleLogin} className="space-y-4">
@@ -287,39 +226,38 @@ export default function AuthPage() {
               <Field label="Email">
                 <input type="email" required autoComplete="email" value={form.email} onChange={set("email")} className={input} />
               </Field>
-              <PasswordField label="Password" autoComplete="current-password" value={form.password} onChange={set("password")} />
-              <div className="flex items-center justify-between gap-3 text-sm">
-                <label className="inline-flex items-center gap-2 font-normal text-[#404944]">
-                  <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} className="h-4 w-4 accent-[#003728]" />
-                  Remember me
-                </label>
-                <button type="button" onClick={handleForgotPassword} disabled={busy} className={`font-bold text-[#0B4F3C] underline underline-offset-2 hover:text-[#003728] disabled:opacity-60 ${focus}`}>
-                  Forgot password?
-                </button>
-              </div>
+              <PasswordField label="Password" required autoComplete="current-password" value={form.password} onChange={set("password")} className={input} />
               <ErrorText>{error}</ErrorText>
               <button type="submit" disabled={busy} className={primary}>{busy ? "Logging in..." : "Log In"}</button>
+              <button type="button" onClick={() => switchMode("forgot")} className={`block w-full rounded-md text-center text-sm font-bold text-[#003728] underline ${focus}`}>
+                Forgot password?
+              </button>
             </form>
           )}
 
-          {mode === "reset" && (
-            <div className="space-y-4">
-              {resetSent ? (
-                <>
-                  <h1 className={`${heading} text-2xl`}>Check your email</h1>
-                  <p className="text-sm text-[#404944]">If an account exists for {form.email}, a password reset link has been sent.</p>
-                  <button type="button" onClick={() => switchMode("login")} className={primary}>Back to log in</button>
-                </>
-              ) : (
-                <form onSubmit={handlePasswordReset} className="space-y-4">
-                  <h1 className={`${heading} text-2xl`}>Set a new password</h1>
-                  <PasswordField label="New password" autoComplete="new-password" value={form.password} onChange={set("password")} minLength={8} />
-                  <PasswordHint />
-                  <ErrorText>{error}</ErrorText>
-                  <button type="submit" disabled={busy} className={primary}>{busy ? "Updating..." : "Update password"}</button>
-                  <button type="button" onClick={() => switchMode("login")} className={secondary}>Back to log in</button>
-                </form>
-              )}
+          {mode === "forgot" && !resetSent && (
+            <form onSubmit={handleForgot} className="space-y-4">
+              <div>
+                <h1 className={`${heading} text-2xl`}>Reset your password</h1>
+                <p className="mt-1 text-sm text-[#404944]">Enter your email and we will send you a link to choose a new password.</p>
+              </div>
+              <Field label="Email">
+                <input type="email" required autoComplete="email" value={form.email} onChange={set("email")} className={input} />
+              </Field>
+              <ErrorText>{error}</ErrorText>
+              <button type="submit" disabled={busy} className={primary}>{busy ? "Sending..." : "Send reset link"}</button>
+              <button type="button" onClick={() => switchMode("login")} className={secondary}>Back to log in</button>
+            </form>
+          )}
+
+          {mode === "forgot" && resetSent && (
+            <div className="space-y-4 text-center">
+              <CircleCheck className="mx-auto text-[#0B4F3C]" size={40} />
+              <h1 className={`${heading} text-2xl`}>Check your email</h1>
+              <p className="text-[#404944]">
+                If an account exists for {form.email}, a reset link is on its way. It can take a few minutes to arrive.
+              </p>
+              <button type="button" onClick={() => switchMode("login")} className={primary}>Back to log in</button>
             </div>
           )}
 
@@ -338,17 +276,10 @@ export default function AuthPage() {
               <Field label="Phone number (optional)">
                 <input type="tel" autoComplete="tel" value={form.phone} onChange={set("phone")} className={input} />
               </Field>
-              <PasswordField label="Password" autoComplete="new-password" value={form.password} onChange={set("password")} minLength={8} />
-              <PasswordHint />
-              <PasswordField label="Confirm password" autoComplete="new-password" value={form.confirm} onChange={set("confirm")} />
+              <PasswordField label="Password" required minLength={8} autoComplete="new-password" value={form.password} onChange={set("password")} className={input} />
+              <PasswordField label="Confirm password" required autoComplete="new-password" value={form.confirm} onChange={set("confirm")} className={input} />
               <ErrorText>{error}</ErrorText>
               <button type="submit" className={primary}>Continue to selfie</button>
-              <p className="text-center text-sm text-[#404944]">
-                Already have an account?{" "}
-                <button type="button" onClick={() => switchMode("login")} className={`font-bold text-[#0B4F3C] underline underline-offset-2 hover:text-[#003728] ${focus}`}>
-                  Log in
-                </button>
-              </p>
             </form>
           )}
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Vote, Camera, RotateCcw, Clock, CircleCheck, CircleAlert, LogOut } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Camera, RotateCcw, Clock, CircleCheck, CircleAlert } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
 const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3f9c7c] focus-visible:ring-offset-2";
@@ -23,7 +23,6 @@ function SelfieCapture({ photo, onChange }) {
   useEffect(() => {
     if (photo) return;
     let cancelled = false;
-    setError("");
     (async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -70,7 +69,7 @@ function SelfieCapture({ photo, onChange }) {
     return (
       <div className="space-y-3">
         <ErrorText>{error}</ErrorText>
-        <button type="button" onClick={() => setAttempt(attempt + 1)} className={secondary}>Try again</button>
+        <button type="button" onClick={() => { setError(""); setAttempt(attempt + 1); }} className={secondary}>Try again</button>
       </div>
     );
   }
@@ -116,7 +115,13 @@ export default function StatusPage() {
   }, [navigate]);
 
   useEffect(() => {
-    load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) load();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   async function submitSelfie() {
@@ -136,28 +141,10 @@ export default function StatusPage() {
     await load();
   }
 
-  async function signOut() {
-    await supabase.auth.signOut();
-    navigate("/");
-  }
-
   const needsSelfie = profile && profile.status !== "approved" && (!profile.selfie_path || profile.status === "declined");
 
   return (
-    <div className="min-h-screen bg-[#F2F4F1] font-['Lato'] text-[#191C1B]">
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Mulish:wght@700;800&display=swap');`}</style>
-
-      <header className="bg-[#0B4F3C] text-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <Link to="/" className={`inline-flex items-center gap-2 rounded-md ${focus}`}>
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-[#96D3BA] text-[#003728]"><Vote size={20} /></span>
-            <span className={`${heading} text-xl`}>e-Vote</span>
-          </Link>
-          <button onClick={signOut} className={`inline-flex items-center gap-1 rounded-md text-sm font-bold text-[#CCE5D9] hover:text-white ${focus}`}>
-            <LogOut size={16} /> Sign out
-          </button>
-        </div>
-      </header>
+    <div>
 
       <main className="mx-auto max-w-md px-6 py-10">
         <div className="rounded-2xl border border-[#D4E1D9] bg-white p-6 shadow-sm sm:p-8">

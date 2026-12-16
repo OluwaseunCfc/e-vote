@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Vote, LogOut, RefreshCw, Search, Check, X, Trash2 } from "lucide-react";
+import { RefreshCw, Search, Check, X, Trash2 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
 const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3f9c7c] focus-visible:ring-offset-2";
@@ -69,7 +69,13 @@ export default function AdminPage() {
   }, [navigate]);
 
   useEffect(() => {
-    load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) load();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   const counts = useMemo(() => {
@@ -121,26 +127,8 @@ export default function AdminPage() {
     await load();
   }
 
-  async function signOut() {
-    await supabase.auth.signOut();
-    navigate("/");
-  }
-
   return (
-    <div className="min-h-screen bg-[#F2F4F1] font-['Lato'] text-[#191C1B]">
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Mulish:wght@700;800&display=swap');`}</style>
-
-      <header className="bg-[#0B4F3C] text-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <Link to="/" className={`inline-flex items-center gap-2 rounded-md ${focus}`}>
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-[#96D3BA] text-[#003728]"><Vote size={20} /></span>
-            <span className={`${heading} text-xl`}>e-Vote Admin</span>
-          </Link>
-          <button onClick={signOut} className={`inline-flex items-center gap-1 rounded-md text-sm font-bold text-[#CCE5D9] hover:text-white ${focus}`}>
-            <LogOut size={16} /> Sign out
-          </button>
-        </div>
-      </header>
+    <div>
 
       <main className="mx-auto max-w-6xl px-6 py-8">
         {authorised === null && <p className="text-[#404944]">Loading...</p>}
